@@ -1,0 +1,68 @@
+name: Lebensmitteldatenbank bauen
+
+# Jeden Sonntag frueh (UTC) und von Hand ueber "Run workflow".
+on:
+  schedule:
+    - cron: '17 1 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: db
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OFF_URL: https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Abhaengigkeiten
+        run: pip install openpyxl
+
+      - name: BLS entpacken
+        run: cd data/bls && unzip -q BLS_4_0_2025_DE.zip
+
+      - name: Open Food Facts laden (DACH-Auszug)
+        run: |
+          set -o pipefail
+          curl -fsSL --retry 3 --retry-delay 60 "$OFF_URL" | zcat | python pipeline/extract_off.py > data/off_dach.tsv
+          rows=$(($(wc -l < data/off_dach.tsv) - 1))
+          echo "DACH-Produkte: $rows"
+          [ "$rows" -ge 200000 ] || { echo "zu wenige Zeilen, Abbruch"; exit 1; }
+
+      - name: Datenbank bauen
+        run: python pipeline/build_db.py
+
+      - name: Pruefen und packen
+        run: ./tools/publish_db.sh data/tally_food.db out
+
+      - name: Plausibilitaet gegen letzten Stand
+        run: |
+          new=$(python -c "import json;print(json.load(open('out/info.json'))['foods'])")
+          old=$(curl -fsSL "https://github.com/${{ github.repository }}/releases/download/db/info.json" | python -c "import json,sys;print(json.load(sys.stdin)['foods'])" || echo 0)
+          echo "Lebensmittel: neu=$new alt=$old"
+          [ "$old" -le 0 ] || [ $((new * 100 / old)) -ge 80 ] || { echo "mehr als 20 % weniger als bisher, Abbruch"; exit 1; }
+
+      - name: Als Release "db" bereitstellen
+        run: |
+          gh release view db >/dev/null 2>&1 || gh release create db --title "Lebensmitteldatenbank" --notes "Wird jeden Sonntag automatisch neu gebaut. Die App laedt info.json und die .db.gz von hier." --latest=false
+          gz=$(ls out/*.db.gz)
+          # Erst die Datenbank, info.json zuletzt: die App sieht nie einen Verweis auf eine fehlende Datei
+          gh release upload db "$gz" --clobber
+          gh release upload db out/info.json --clobber
+          keep=$(basename "$gz")
+          for a in $(gh release view db --json assets --jq '.assets[].name'); do
+            case "$a" in tally_food-*.db.gz) [ "$a" = "$keep" ] || gh release delete-asset db "$a" -y ;; esac
+          done
+          cat out/info.json

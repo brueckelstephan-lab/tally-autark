@@ -1,0 +1,5 @@
+data/bls/BLS_4_0_2025_DE/
+data/*.tsv
+data/*.db
+out/
+__pycache__/
