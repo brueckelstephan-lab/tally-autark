@@ -1,6 +1,6 @@
 # Produktlisten der Laden-Apps
 
-Neue Produkte für die Laden-Apps, abrufbar ohne eigenen Server: `pl/` für Polen, `de/` für Deutschland (folgt).
+Neue Produkte für die Laden-Apps, abrufbar ohne eigenen Server: `pl/` für Polen, `de/` für Deutschland.
 
 - `info.json` nennt Stand, Dateiname, Größe und SHA-256 der aktuellen Liste. Die App prüft alles, bevor sie eine Liste übernimmt.
 - Werte gelten pro 100 g oder 100 ml: `k` kcal, `p` Eiweiß, `c` Kohlenhydrate, `su` Zucker, `f` Fett, `sa` gesättigt, `fi` Ballaststoffe, `sl` Salz. `g` ist die Portion, `pk` die Packung, `e` der Barcode.
